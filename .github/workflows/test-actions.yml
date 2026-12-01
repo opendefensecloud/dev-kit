@@ -1,39 +1,18 @@
 name: Test Actions
 
-# Consuming repositories pin this repo by SHA, so anything shipped from here
-# reaches their CI unchanged. The triggers therefore cover what is shipped —
-# the composite actions and their pins, common.mk, the scripts, the flake, the
-# reusable workflows, the shared cliff.toml, and the caller stubs in example/
-# and docs/ that consumers copy — not just the shell scripts. A pin bump in an
-# action.yml used to change what every consumer runs without a single job
-# executing here, and a permissions change in a reusable workflow can break
-# every caller at startup.
+# Consuming repositories use dev-kit releases, and a release is cut from main,
+# so everything merged here ships: the composite actions and their pins,
+# common.mk, the scripts, the flake, the reusable workflows, the shared
+# cliff.toml, and the caller stubs in example/ and docs/ that consumers copy.
+#
+# No `paths` filter on purpose: the jobs are required checks, and a required
+# check gated by paths never reports on PRs outside them, so the merge stays
+# blocked.
 on:
   pull_request:
-    paths:
-      - '.github/actions/**'
-      - '.github/workflows/**'
-      - 'cliff.toml'
-      - 'README.md'
-      - 'docs/**'
-      - 'example/.github/workflows/**'
-      - 'common.mk'
-      - 'flake.lock'
-      - 'flake.nix'
-      - 'scripts/**'
+    branches: [main]
   push:
     branches: [main]
-    paths:
-      - '.github/actions/**'
-      - '.github/workflows/**'
-      - 'cliff.toml'
-      - 'README.md'
-      - 'docs/**'
-      - 'example/.github/workflows/**'
-      - 'common.mk'
-      - 'flake.lock'
-      - 'flake.nix'
-      - 'scripts/**'
 
 permissions:
   contents: read
@@ -47,7 +26,6 @@ jobs:
         run: shellcheck .github/actions/*/*.sh scripts/*.sh
 
   test-scripts:
-    needs: shellcheck
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -81,7 +59,6 @@ jobs:
   # yq is not on the runner image but is in this repository's dev shell, so
   # both steps run through it.
   workflow-permissions:
-    needs: shellcheck
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -97,7 +74,6 @@ jobs:
       - name: This repository's own workflow permissions agree with its callers
         run: nix develop --command scripts/check-reusable-permissions.sh
   test-setup-nix:
-    needs: shellcheck
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
