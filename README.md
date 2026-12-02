@@ -1,5 +1,7 @@
 # dev-kit
 
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/opendefensecloud/dev-kit/badge)](https://scorecard.dev/viewer/?uri=github.com/opendefensecloud/dev-kit)
+
 Shared development environment for opendefensecloud repositories: a Nix dev
 shell, common Make targets, shared formatter and linter configs, reusable
 GitHub workflows and a release pipeline.
