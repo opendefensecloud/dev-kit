@@ -46,7 +46,7 @@ jobs:
       # would need the release's own SHA before that commit exists. Keep these
       # two pins in step with .github/actions/setup-nix.
       - name: Install nix
-        uses: cachix/install-nix-action@bb0495a1086c46893eee56f32fd192dfe4a15bb9 # v32.0.0
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       - name: Use the shared Cachix cache
         uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
         with:
