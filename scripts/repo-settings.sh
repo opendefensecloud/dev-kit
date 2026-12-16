@@ -3,7 +3,8 @@
 set -euo pipefail
 
 # Reconcile a repository's GitHub settings: labels, merge strategy, secret
-# scanning, branch protection ruleset, release tag ruleset and immutable releases.
+# scanning, branch protection ruleset, release tag ruleset, immutable releases
+# and the main-only cachix environment.
 #
 # All configuration is passed through environment variables. Defaults are the
 # single source of truth in common.mk and are always passed by the make target;
@@ -246,6 +247,35 @@ else
     }
     echo "    Enabled"
   fi
+fi
+
+# cachix environment: holds the Cachix write credentials for the nix-cache
+# workflow, deployable from main only, never from tags. Created in every
+# repository so it exists before a workflow names it (GitHub would create it
+# with no branch rule). The secrets are added by hand, and only nix-cache may
+# use the environment.
+echo "  Configuring cachix environment..."
+echo "    allowed: main"
+"$GH" api "repos/$REPO/environments/cachix" -X PUT \
+  --input <(echo '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}') > /dev/null
+policies=$("$GH" api --paginate "repos/$REPO/environments/cachix/deployment-branch-policies" \
+  -q '.branch_policies[] | "\(.id) \(.type) \(.name)"') || {
+  echo "error: listing deployment branch policies for cachix failed" >&2
+  exit 1
+}
+has_main=false
+while read -r id type name; do
+  [ -z "$id" ] && continue
+  if [ "$type $name" = "branch main" ]; then
+    has_main=true
+  else
+    "$GH" api "repos/$REPO/environments/cachix/deployment-branch-policies/$id" -X DELETE > /dev/null
+    echo "    Removed $type policy $name"
+  fi
+done <<< "$policies"
+if [ "$has_main" = "false" ]; then
+  "$GH" api "repos/$REPO/environments/cachix/deployment-branch-policies" -X POST \
+    --input <(echo '{"name":"main","type":"branch"}') > /dev/null
 fi
 
 echo "Done."
