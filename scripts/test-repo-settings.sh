@@ -12,6 +12,9 @@ trap 'rm -rf "$TESTDIR"' EXIT
 # named in $REJECT is refused the way GitHub refuses one, with a 422 body.
 # $IMMUTABLE is the immutable releases setting GitHub reports: off (the default),
 # on, or anything else for a failing lookup. $ENABLE_FAIL refuses enabling it.
+# $POLICIES holds "<id> <type> <name>" per deployment policy of the cachix
+# environment; added ones go to $STATE/policy-added, deleted ids to
+# $STATE/deleted. $ENV_FAIL fails their lookup.
 mkdir -p "$TESTDIR/bin"
 cat > "$TESTDIR/bin/gh" << 'GH'
 #!/usr/bin/env bash
@@ -50,6 +53,19 @@ case "$1" in
         [ -z "${ENABLE_FAIL:-}" ] || { echo "gh: Conflict (HTTP 409)" >&2; exit 1; }
         : > "$STATE/immutable-releases-enabled"
         ;;
+      "PUT repos/org/repo/environments/cachix")
+        jq . <<< "$(cat "$input")" > "$STATE/env-cachix.json"
+        ;;
+      "GET repos/org/repo/environments/cachix/deployment-branch-policies")
+        [ -z "${ENV_FAIL:-}" ] || { echo "HTTP 502" >&2; exit 1; }
+        cat "$STATE/policies"
+        ;;
+      "POST repos/org/repo/environments/cachix/deployment-branch-policies")
+        jq -c . <<< "$(cat "$input")" >> "$STATE/policy-added"
+        ;;
+      "DELETE repos/org/repo/environments/cachix/deployment-branch-policies/"*)
+        echo "${path##*/}" >> "$STATE/deleted"
+        ;;
       "GET "*) echo "unexpected lookup: $path" >&2; exit 2 ;;
       "PUT repos/org/repo/rulesets/"* | "POST repos/org/repo/rulesets")
         json=$(cat "$input")
@@ -85,6 +101,7 @@ run() { # run [<id> <name>]...: runs repo-settings.sh with those rulesets presen
   mkdir -p "$STATE/sent"
   : > "$STATE/calls"
   : > "$STATE/existing"
+  printf '%s' "${POLICIES:-}" > "$STATE/policies"
   while [ $# -gt 0 ]; do
     echo "$1 $2" >> "$STATE/existing"
     shift 2
@@ -179,6 +196,26 @@ rc=0
 RELEASES=yes run || rc=$?
 report 1 "$rc" "a REPO_IMMUTABLE_RELEASES other than true or false fails the run"
 report 0 "$(grep -cE -- ' -X |^gh label ' "$STATE/calls")" "before anything is changed"
+
+# --- cachix environment ---------------------------------------------------------
+policies() { cat "$STATE/policy-added" 2> /dev/null || echo missing; }
+
+run
+report '{"protected_branches":false,"custom_branch_policies":true}' \
+  "$(jq -c .deployment_branch_policy "$STATE/env-cachix.json" 2> /dev/null || echo missing)" "the cachix environment only deploys from custom branch policies"
+report '{"name":"main","type":"branch"}' "$(policies)" "main is the one allowed branch"
+
+POLICIES='7 branch main' run
+report missing "$(policies)" "an existing main policy is not duplicated"
+
+POLICIES=$'7 branch main\n8 branch release/*\n9 tag v*' run
+report $'8\n9' "$(cat "$STATE/deleted" 2> /dev/null)" "any other branch or tag policy is removed"
+report missing "$(policies)" "and main is kept"
+
+rc=0
+ENV_FAIL=1 run || rc=$?
+report 1 "$rc" "a failed policy lookup fails the run"
+report missing "$(policies)" "instead of adding a duplicate"
 
 # Every REPO_* variable the script documents needs a default in common.mk and
 # must be passed by the make target; set -u fails the script otherwise.

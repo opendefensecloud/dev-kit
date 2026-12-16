@@ -21,6 +21,9 @@ on:
           both sides are addressed as <path>#<attribute>.
         type: string
         default: devShells.x86_64-linux.default
+    # Deprecated and ignored: the closure diff only reads the cache.
+    # Kept so callers that still pass them don't fail at startup;
+    # removed in the next major release.
     secrets:
       cachix-auth-token:
         required: false
@@ -51,8 +54,6 @@ jobs:
         uses: cachix/cachix-action@38b082610b782e7e93e209c35fd730d399dee866 # v17
         with:
           name: opendefensecloud
-          authToken: ${{ secrets.cachix-auth-token }}
-          signingKey: ${{ secrets.cachix-signing-key }}
 
       # Both sides are realised as profiles, which is the supported way to get a
       # dev shell's closure as a store path. The base side usually comes
