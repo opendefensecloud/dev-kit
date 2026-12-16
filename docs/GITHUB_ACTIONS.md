@@ -11,15 +11,17 @@ The `<40-char-sha>` placeholders in `example/` are not copy-pasteable: substitut
 | `.github/actions/diff-check`     | Fail if a command left uncommitted changes behind       |
 
 `setup-nix` replaces the two-step Nix installer + Cachix preamble that every
-job needs before it can use `nix develop` as its shell. Secrets are not visible
-inside a composite action, so the caller passes them in, as in
-[`example/.github/workflows/ci.yml`](../example/.github/workflows/ci.yml).
+job needs before it can use `nix develop` as its shell. Jobs read the public
+cache and pass no credentials, as in
+[`example/.github/workflows/ci.yml`](../example/.github/workflows/ci.yml). Only
+the `nix-cache` workflow passes the auth token and signing key, from the
+`cachix` environment (see [NEW_REPO.md](NEW_REPO.md#nix-based-ci)).
 
-| Input                | Default            | Description                                                       |
-| -------------------- | ------------------ | ----------------------------------------------------------------- |
-| `cachix-name`        | `opendefensecloud` | Cachix cache to use                                               |
-| `cachix-auth-token`  | `''`               | Auth token; empty falls back to a read-only cache, as on fork PRs |
-| `cachix-signing-key` | `''`               | Signing key; empty disables pushing to the cache                  |
+| Input                | Default            | Description                                               |
+| -------------------- | ------------------ | --------------------------------------------------------- |
+| `cachix-name`        | `opendefensecloud` | Cachix cache to use                                       |
+| `cachix-auth-token`  | `''`               | Auth token, for `nix-cache` only; empty means read-only   |
+| `cachix-signing-key` | `''`               | Signing key, for `nix-cache` only; empty disables pushing |
 
 ## Governance workflows
 

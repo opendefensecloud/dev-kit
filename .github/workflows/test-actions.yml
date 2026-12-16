@@ -64,9 +64,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up nix with the shared Cachix cache
         uses: ./.github/actions/setup-nix
-        with:
-          cachix-auth-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
-          cachix-signing-key: ${{ secrets.CACHIX_SIGNING_KEY }}
       - name: Test check-reusable-permissions.sh
         run: nix develop --command scripts/test-check-reusable-permissions.sh
       # Dogfood: the same rule against this repository's own reusable workflows,
@@ -79,9 +76,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up nix with the shared Cachix cache
         uses: ./.github/actions/setup-nix
-        with:
-          cachix-auth-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
-          cachix-signing-key: ${{ secrets.CACHIX_SIGNING_KEY }}
       - name: Nix is usable
         run: nix --version
       # Builds the shell mkShell produces, so a broken flake.nix or a pin bump

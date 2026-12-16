@@ -33,7 +33,7 @@ Run:
 make repo-settings
 ```
 
-This reconciles labels, merge strategy (merge commits only by default, configurable via the `REPO_ALLOW_*` variables, which also restrict the ruleset's allowed merge methods; at least one must be enabled; auto-merge disabled, delete branch on merge), last-push-approval requirements (`REPO_REQUIRE_LAST_PUSH_APPROVAL`), secret scanning, and the `protect-main` branch ruleset. See `make help` for details.
+This reconciles labels, merge strategy (merge commits only by default, configurable via the `REPO_ALLOW_*` variables, which also restrict the ruleset's allowed merge methods; at least one must be enabled; auto-merge disabled, delete branch on merge), last-push-approval requirements (`REPO_REQUIRE_LAST_PUSH_APPROVAL`), secret scanning, the `protect-main` branch ruleset, and the main-only `cachix` environment. See `make help` for details.
 
 The branch protection ruleset is configurable via make variables, e.g.:
 
@@ -48,11 +48,9 @@ See [REPO_SETTINGS.md](REPO_SETTINGS.md) for the full list of `REPO_*` variables
 The following secrets must be whitelisted for your repository at the organization level
 (Settings > Secrets and variables > Actions > Repository access):
 
-| Secret               | Used by                                          |
-| -------------------- | ------------------------------------------------ |
-| `ADD_TO_PROJECT_PAT` | `issues-add-to-project` workflow                 |
-| `CACHIX_AUTH_TOKEN`  | any job using the `setup-nix` action (see below) |
-| `CACHIX_SIGNING_KEY` | any job using the `setup-nix` action (see below) |
+| Secret               | Used by                          |
+| -------------------- | -------------------------------- |
+| `ADD_TO_PROJECT_PAT` | `issues-add-to-project` workflow |
 
 If your project uses private runners, whitelist the repository in the runner group settings
 (Settings > Actions > Runner groups).
@@ -66,12 +64,15 @@ The stubs call dev-kit's reusable workflows, so their checks report under the na
 ### Nix-based CI
 
 Jobs that run inside the dev shell should use the shared `setup-nix` composite action
-rather than installing Nix themselves. It installs Nix and enables the org Cachix cache in
-two steps. Secrets are not visible inside a composite action, so the caller passes them, as in
+rather than installing Nix themselves. It installs Nix and reads the org Cachix cache, which is
+public, so these jobs pass no credentials, as in
 [`example/.github/workflows/ci.yml`](../example/.github/workflows/ci.yml).
 
-Both Cachix secrets are org-level (see step 4). On fork pull requests they are unavailable
-and cachix-action falls back to a read-only cache, which is the intended behaviour.
+Only [`example/.github/workflows/nix-cache.yml`](../example/.github/workflows/nix-cache.yml)
+writes to the cache: on push to `main` it builds the dev shell and pushes it. Copy it if other
+jobs use the dev shell. It takes `CACHIX_AUTH_TOKEN` and `CACHIX_SIGNING_KEY` from the `cachix`
+environment, which `make repo-settings` creates deployable from `main` only. An org admin adds
+the two secrets to that environment by hand.
 
 If using commitlint (recommended), copy [`example/.commitlintrc.yml`](../example/.commitlintrc.yml) to your project root and enable the hook in `flake.nix`:
 
@@ -110,4 +111,5 @@ If Renovate is not enabled, check that the Renovate GitHub App is installed for 
 - [ ] GitHub workflows are in place and passing
 - [ ] Renovate onboarding PR has been merged
 - [ ] Organization secrets are whitelisted for the repo
+- [ ] If the repo has `nix-cache`: the `cachix` environment has both secrets
 - [ ] Private runners are whitelisted (if applicable)
