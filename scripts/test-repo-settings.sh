@@ -12,9 +12,9 @@ trap 'rm -rf "$TESTDIR"' EXIT
 # named in $REJECT is refused the way GitHub refuses one, with a 422 body.
 # $IMMUTABLE is the immutable releases setting GitHub reports: off (the default),
 # on, or anything else for a failing lookup. $ENABLE_FAIL refuses enabling it.
-# $POLICIES holds "<id> <type> <name>" per deployment policy of the cachix
-# environment; added ones go to $STATE/policy-added, deleted ids to
-# $STATE/deleted. $ENV_FAIL fails their lookup.
+# $POLICIES holds "<id> <type> <name>" per deployment policy of each
+# environment; added ones go to $STATE/policy-added-<env>, deleted ids to
+# $STATE/deleted-<env>. $ENV_FAIL names the environment whose lookup fails.
 mkdir -p "$TESTDIR/bin"
 cat > "$TESTDIR/bin/gh" << 'GH'
 #!/usr/bin/env bash
@@ -36,6 +36,7 @@ case "$1" in
       esac
       shift
     done
+    env=$(sed -nE 's|^repos/org/repo/environments/([^/]+).*|\1|p' <<< "$path")
     case "$method $path" in
       "GET repos/org/repo/rulesets?includes_parents=false&per_page=100")
         [ -z "${LOOKUP_FAIL:-}" ] || { echo "HTTP 502" >&2; exit 1; }
@@ -53,18 +54,18 @@ case "$1" in
         [ -z "${ENABLE_FAIL:-}" ] || { echo "gh: Conflict (HTTP 409)" >&2; exit 1; }
         : > "$STATE/immutable-releases-enabled"
         ;;
-      "PUT repos/org/repo/environments/cachix")
-        jq . <<< "$(cat "$input")" > "$STATE/env-cachix.json"
+      "PUT repos/org/repo/environments/"*)
+        jq . <<< "$(cat "$input")" > "$STATE/env-$env.json"
         ;;
-      "GET repos/org/repo/environments/cachix/deployment-branch-policies")
-        [ -z "${ENV_FAIL:-}" ] || { echo "HTTP 502" >&2; exit 1; }
+      "GET repos/org/repo/environments/"*"/deployment-branch-policies")
+        [ "${ENV_FAIL:-}" != "$env" ] || { echo "HTTP 502" >&2; exit 1; }
         cat "$STATE/policies"
         ;;
-      "POST repos/org/repo/environments/cachix/deployment-branch-policies")
-        jq -c . <<< "$(cat "$input")" >> "$STATE/policy-added"
+      "POST repos/org/repo/environments/"*"/deployment-branch-policies")
+        jq -c . <<< "$(cat "$input")" >> "$STATE/policy-added-$env"
         ;;
-      "DELETE repos/org/repo/environments/cachix/deployment-branch-policies/"*)
-        echo "${path##*/}" >> "$STATE/deleted"
+      "DELETE repos/org/repo/environments/"*"/deployment-branch-policies/"*)
+        echo "${path##*/}" >> "$STATE/deleted-$env"
         ;;
       "GET "*) echo "unexpected lookup: $path" >&2; exit 2 ;;
       "PUT repos/org/repo/rulesets/"* | "POST repos/org/repo/rulesets")
@@ -93,7 +94,7 @@ report() {
   fi
 }
 
-# common.mk's default. TAGS, ENFORCEMENT and REJECT override per run.
+# common.mk's default. TAGS, ENFORCEMENT, APP_ID and REJECT override per run.
 DEFAULT_TAGS='["v*"]'
 
 run() { # run [<id> <name>]...: runs repo-settings.sh with those rulesets present
@@ -113,7 +114,7 @@ run() { # run [<id> <name>]...: runs repo-settings.sh with those rulesets presen
     REPO_ALLOW_MERGE_COMMIT=true REPO_ALLOW_SQUASH_MERGE=false REPO_ALLOW_REBASE_MERGE=false \
     REPO_REQUIRE_LAST_PUSH_APPROVAL=false \
     REPO_RELEASE_TAGS="${TAGS-$DEFAULT_TAGS}" REPO_RELEASE_TAGS_ENFORCEMENT="${ENFORCEMENT-active}" \
-    REPO_IMMUTABLE_RELEASES="${RELEASES-true}" \
+    REPO_RELEASE_APP_ID="${APP_ID-}" REPO_IMMUTABLE_RELEASES="${RELEASES-true}" \
     bash "$ROOT/scripts/repo-settings.sh" > "$STATE/log" 2>&1
 }
 
@@ -162,6 +163,27 @@ ENFORCEMENT=enabled run || rc=$?
 report 1 "$rc" "an unknown enforcement fails the run"
 report 0 "$(grep -cE -- ' -X |^gh label ' "$STATE/calls")" "before anything is changed"
 
+# --- release tag creation -------------------------------------------------------
+CREATION=POST-restrict-release-tag-creation
+
+run
+report missing "$(sent $CREATION .name)" "without REPO_RELEASE_APP_ID, tag creation stays open"
+
+APP_ID=4711 run
+report '["creation"]' "$(sent $CREATION '[.rules[].type]')" "REPO_RELEASE_APP_ID restricts creating release tags"
+report '[{"actor_id":4711,"actor_type":"Integration","bypass_mode":"always"}]' "$(sent $CREATION .bypass_actors)" \
+  "to that App alone"
+report '["refs/tags/v*"]' "$(sent $CREATION .conditions.ref_name.include)" "for the release tags"
+report '[]' "$(sent POST-protect-release-tags .bypass_actors)" "and the App still cannot move or delete them"
+
+APP_ID=4711 ENFORCEMENT=disabled run
+report '"disabled"' "$(sent $CREATION .enforcement)" "REPO_RELEASE_TAGS_ENFORCEMENT applies to it too"
+
+rc=0
+APP_ID=Iv23liABC run || rc=$?
+report 1 "$rc" "a client ID instead of the App ID fails the run"
+report 0 "$(grep -cE -- ' -X |^gh label ' "$STATE/calls")" "before anything is changed"
+
 # --- immutable releases ---------------------------------------------------------
 enabled() { [ -e "$STATE/immutable-releases-enabled" ] && echo yes || echo no; }
 
@@ -197,30 +219,32 @@ RELEASES=yes run || rc=$?
 report 1 "$rc" "a REPO_IMMUTABLE_RELEASES other than true or false fails the run"
 report 0 "$(grep -cE -- ' -X |^gh label ' "$STATE/calls")" "before anything is changed"
 
-# --- cachix environment ---------------------------------------------------------
-policies() { cat "$STATE/policy-added" 2> /dev/null || echo missing; }
+# --- main-only environments -----------------------------------------------------
+for e in cachix release; do
+  policies() { cat "$STATE/policy-added-$e" 2> /dev/null || echo missing; }
 
-run
-report '{"protected_branches":false,"custom_branch_policies":true}' \
-  "$(jq -c .deployment_branch_policy "$STATE/env-cachix.json" 2> /dev/null || echo missing)" "the cachix environment only deploys from custom branch policies"
-report '{"name":"main","type":"branch"}' "$(policies)" "main is the one allowed branch"
+  run
+  report '{"protected_branches":false,"custom_branch_policies":true}' \
+    "$(jq -c .deployment_branch_policy "$STATE/env-$e.json" 2> /dev/null || echo missing)" "the $e environment only deploys from custom branch policies"
+  report '{"name":"main","type":"branch"}' "$(policies)" "main is the one allowed branch"
 
-POLICIES='7 branch main' run
-report missing "$(policies)" "an existing main policy is not duplicated"
+  POLICIES='7 branch main' run
+  report missing "$(policies)" "an existing main policy is not duplicated"
 
-POLICIES=$'7 branch main\n8 branch release/*\n9 tag v*' run
-report $'8\n9' "$(cat "$STATE/deleted" 2> /dev/null)" "any other branch or tag policy is removed"
-report missing "$(policies)" "and main is kept"
+  POLICIES=$'7 branch main\n8 branch release/*\n9 tag v*' run
+  report $'8\n9' "$(cat "$STATE/deleted-$e" 2> /dev/null)" "any other branch or tag policy is removed"
+  report missing "$(policies)" "and main is kept"
 
-rc=0
-ENV_FAIL=1 run || rc=$?
-report 1 "$rc" "a failed policy lookup fails the run"
-report missing "$(policies)" "instead of adding a duplicate"
+  rc=0
+  ENV_FAIL=$e run || rc=$?
+  report 1 "$rc" "a failed policy lookup fails the run"
+  report missing "$(policies)" "instead of adding a duplicate"
+done
 
 # Every REPO_* variable the script documents needs a default in common.mk and
 # must be passed by the make target; set -u fails the script otherwise.
 while read -r var; do
-  report 1 "$(grep -cE "^$var \?= " "$ROOT/common.mk")" "common.mk sets a default for $var"
+  report 1 "$(grep -cE "^$var \?=( |$)" "$ROOT/common.mk")" "common.mk sets a default for $var"
   report 1 "$(grep -cF "$var='\$($var)'" "$ROOT/common.mk")" "the make target passes $var"
 done < <(sed -nE 's/^#   (REPO_[A-Z_]+) .*/\1/p' "$ROOT/scripts/repo-settings.sh")
 

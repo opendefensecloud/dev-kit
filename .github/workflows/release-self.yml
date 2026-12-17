@@ -45,6 +45,10 @@ jobs:
       force: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
       # lint (make fmt + make lint) runs on every push to main, unfiltered.
       required_checks: '["lint"]'
+    # The release App's secrets, from the release environment.
+    secrets:
+      ENV_RELEASE_APP_CLIENT_ID: ${{ secrets.ENV_RELEASE_APP_CLIENT_ID }}
+      ENV_RELEASE_APP_PRIVATE_KEY: ${{ secrets.ENV_RELEASE_APP_PRIVATE_KEY }}
 
   draft:
     needs: release

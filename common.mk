@@ -71,7 +71,9 @@ SETUP_ENVTEST ?= $(LOCALGOBIN)/setup-envtest
 # REPO_REQUIRE_LAST_PUSH_APPROVAL requires the most recent push to be approved before merging.
 # REPO_RELEASE_TAGS is a JSON array of tag patterns (default '["v*"]'; short names are normalized
 # to refs/tags/...) that nobody, workflows and admins included, may move or delete; '[]' skips
-# that ruleset. REPO_RELEASE_TAGS_ENFORCEMENT is active, evaluate (report only) or disabled.
+# that ruleset. REPO_RELEASE_APP_ID is the ID of the GitHub App that alone may create those tags;
+# empty leaves tag creation as it is. REPO_RELEASE_TAGS_ENFORCEMENT is active, evaluate (report
+# only) or disabled, for both rulesets.
 # REPO_IMMUTABLE_RELEASES enables immutable releases (assets and tag of a published release are
 # frozen, notes stay editable); `false` leaves the repository's setting as it is.
 # Booleans must be `true` or `false`. Example:
@@ -88,6 +90,7 @@ REPO_ALLOW_REBASE_MERGE ?= false
 REPO_REQUIRE_LAST_PUSH_APPROVAL ?= false
 REPO_RELEASE_TAGS ?= ["v*"]
 REPO_RELEASE_TAGS_ENFORCEMENT ?= active
+REPO_RELEASE_APP_ID ?=
 REPO_IMMUTABLE_RELEASES ?= true
 
 .PHONY: repo-settings
@@ -103,6 +106,7 @@ repo-settings: ## Reconcile GitHub repository settings (labels, merge strategy, 
 		REPO_REQUIRE_CODE_OWNER_REVIEW='$(REPO_REQUIRE_CODE_OWNER_REVIEW)' \
 		REPO_REQUIRED_APPROVING_REVIEW_COUNT='$(REPO_REQUIRED_APPROVING_REVIEW_COUNT)' \
 		REPO_REQUIRE_LAST_PUSH_APPROVAL='$(REPO_REQUIRE_LAST_PUSH_APPROVAL)' \
+		REPO_RELEASE_APP_ID='$(REPO_RELEASE_APP_ID)' \
 		REPO_RELEASE_TAGS='$(REPO_RELEASE_TAGS)' \
 		REPO_RELEASE_TAGS_ENFORCEMENT='$(REPO_RELEASE_TAGS_ENFORCEMENT)' \
 		REPO_RULESET_BRANCHES='$(REPO_RULESET_BRANCHES)' \

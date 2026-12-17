@@ -3,8 +3,8 @@
 set -euo pipefail
 
 # Reconcile a repository's GitHub settings: labels, merge strategy, secret
-# scanning, branch protection ruleset, release tag ruleset, immutable releases
-# and the main-only cachix environment.
+# scanning, branch protection ruleset, release tag rulesets, immutable releases
+# and the main-only cachix and release environments.
 #
 # All configuration is passed through environment variables. Defaults are the
 # single source of truth in common.mk and are always passed by the make target;
@@ -20,7 +20,8 @@ set -euo pipefail
 #   REPO_ALLOW_REBASE_MERGE                allow rebase merging
 #   REPO_REQUIRE_LAST_PUSH_APPROVAL        require the most recent push to be approved before merging
 #   REPO_RELEASE_TAGS                      JSON array of tag patterns nobody may move or delete; [] skips
-#   REPO_RELEASE_TAGS_ENFORCEMENT          that ruleset's enforcement: active, evaluate or disabled
+#   REPO_RELEASE_TAGS_ENFORCEMENT          enforcement of the release tag rulesets: active, evaluate or disabled
+#   REPO_RELEASE_APP_ID                    ID of the GitHub App that alone may create those tags; empty skips
 #   REPO_IMMUTABLE_RELEASES                when "true", enable immutable releases; "false" leaves the setting alone
 #   GH, JQ                                 commands used to talk to GitHub and build JSON
 
@@ -51,6 +52,11 @@ case "$REPO_RELEASE_TAGS_ENFORCEMENT" in
     exit 1
     ;;
 esac
+
+if [[ ! "$REPO_RELEASE_APP_ID" =~ ^[0-9]*$ ]]; then
+  echo "error: REPO_RELEASE_APP_ID must be the numeric App ID, not the client ID, got '$REPO_RELEASE_APP_ID'" >&2
+  exit 1
+fi
 
 case "$REPO_IMMUTABLE_RELEASES" in
   true | false) ;;
@@ -195,8 +201,8 @@ upsert_ruleset() {
 upsert_ruleset "$RULESET_JSON"
 
 # protect-release-tags: nobody, workflows and admins included, moves or deletes
-# a release tag. Creation stays open: GitHub refuses GitHub Actions as a bypass
-# actor, so a ruleset cannot reserve tag creation for the release workflow.
+# a release tag. Creation is not part of it: bypass applies to a whole ruleset,
+# so the App allowed to create tags here could move and delete them too.
 if [ "$REPO_RELEASE_TAGS_EFFECTIVE" = "[]" ]; then
   echo "  Release tag ruleset skipped (REPO_RELEASE_TAGS is empty)"
 else
@@ -211,6 +217,26 @@ else
        conditions: { ref_name: { include: $tags, exclude: [] } },
        rules: [ { type: "update" }, { type: "deletion" } ],
        bypass_actors: [] }')"
+fi
+
+# restrict-release-tag-creation: only the release App creates release tags.
+# GitHub refuses GitHub Actions as a bypass actor, hence an App.
+if [ -z "$REPO_RELEASE_APP_ID" ]; then
+  echo "  Release tag creation ruleset skipped (REPO_RELEASE_APP_ID is empty)"
+else
+  echo "  Configuring release tag creation ruleset..."
+  echo "    tags: $REPO_RELEASE_TAGS_EFFECTIVE"
+  echo "    App ID: $REPO_RELEASE_APP_ID"
+  echo "    enforcement: $REPO_RELEASE_TAGS_ENFORCEMENT"
+  # shellcheck disable=SC2016 # $variables belong to jq, not the shell
+  upsert_ruleset "$("$JQ" -cn \
+    --argjson tags "$REPO_RELEASE_TAGS_EFFECTIVE" \
+    --argjson app "$REPO_RELEASE_APP_ID" \
+    --arg enforcement "$REPO_RELEASE_TAGS_ENFORCEMENT" \
+    '{ name: "restrict-release-tag-creation", target: "tag", enforcement: $enforcement,
+       conditions: { ref_name: { include: $tags, exclude: [] } },
+       rules: [ { type: "creation" } ],
+       bypass_actors: [ { actor_id: $app, actor_type: "Integration", bypass_mode: "always" } ] }')"
 fi
 
 echo "  Configuring merge commit settings..."
@@ -249,33 +275,39 @@ else
   fi
 fi
 
-# cachix environment: holds the Cachix write credentials for the nix-cache
-# workflow, deployable from main only, never from tags. Created in every
-# repository so it exists before a workflow names it (GitHub would create it
-# with no branch rule). The secrets are added by hand, and only nix-cache may
-# use the environment.
-echo "  Configuring cachix environment..."
-echo "    allowed: main"
-"$GH" api "repos/$REPO/environments/cachix" -X PUT \
-  --input <(echo '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}') > /dev/null
-policies=$("$GH" api --paginate "repos/$REPO/environments/cachix/deployment-branch-policies" \
-  -q '.branch_policies[] | "\(.id) \(.type) \(.name)"') || {
-  echo "error: listing deployment branch policies for cachix failed" >&2
-  exit 1
-}
-has_main=false
-while read -r id type name; do
-  [ -z "$id" ] && continue
-  if [ "$type $name" = "branch main" ]; then
-    has_main=true
-  else
-    "$GH" api "repos/$REPO/environments/cachix/deployment-branch-policies/$id" -X DELETE > /dev/null
-    echo "    Removed $type policy $name"
+# main_only_environment <name>: creates the environment, deployable from main
+# only, never from tags. Created in every repository so it exists before a
+# workflow names it (GitHub would create it with no branch rule). Its secrets
+# are added by hand.
+main_only_environment() {
+  local env=$1 policies has_main=false id type name
+  echo "  Configuring $env environment..."
+  echo "    allowed: main"
+  "$GH" api "repos/$REPO/environments/$env" -X PUT \
+    --input <(echo '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}') > /dev/null
+  policies=$("$GH" api --paginate "repos/$REPO/environments/$env/deployment-branch-policies" \
+    -q '.branch_policies[] | "\(.id) \(.type) \(.name)"') || {
+    echo "error: listing deployment branch policies for $env failed" >&2
+    return 1
+  }
+  while read -r id type name; do
+    [ -z "$id" ] && continue
+    if [ "$type $name" = "branch main" ]; then
+      has_main=true
+    else
+      "$GH" api "repos/$REPO/environments/$env/deployment-branch-policies/$id" -X DELETE > /dev/null
+      echo "    Removed $type policy $name"
+    fi
+  done <<< "$policies"
+  if [ "$has_main" = "false" ]; then
+    "$GH" api "repos/$REPO/environments/$env/deployment-branch-policies" -X POST \
+      --input <(echo '{"name":"main","type":"branch"}') > /dev/null
   fi
-done <<< "$policies"
-if [ "$has_main" = "false" ]; then
-  "$GH" api "repos/$REPO/environments/cachix/deployment-branch-policies" -X POST \
-    --input <(echo '{"name":"main","type":"branch"}') > /dev/null
-fi
+}
+
+# cachix: the Cachix write credentials; only nix-cache may use it.
+# release: the release App credentials; only release.yml's tag job may use it.
+main_only_environment cachix
+main_only_environment release
 
 echo "Done."
