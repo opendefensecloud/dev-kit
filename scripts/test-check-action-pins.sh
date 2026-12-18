@@ -24,6 +24,7 @@ step() {
 CHECK="$(step "Verify all actions are pinned to a SHA")"
 COMMENT_CHECK="$(step "Verify every pin carries only its version comment")"
 MOVE_CHECK="$(step "Verify no pin moved to a new commit under the same version")"
+CACHIX_CHECK="$(step "Verify only nix-cache uses the Cachix secrets")"
 
 SHA=0123456789abcdef0123456789abcdef01234567
 fail=0
@@ -87,6 +88,68 @@ expect fail "another uses: in the comment" workflows/a.yml \
   "      - uses: actions/checkout@$SHA # v7.0.1 # uses: actions/checkout@$SHA # v7.0.1"
 expect pass "unpinned action with a pin in the comment, left to the SHA check" workflows/a.yml \
   "      - uses: actions/checkout@v7 # @$SHA # v7.0.1"
+unset RUN
+
+RUN=$CACHIX_CHECK
+NC=workflows/nix-cache.yaml
+GOOD_ON=$'on:\n  push:\n    branches: [main]\n  workflow_dispatch:\n'
+expect pass "nix-cache may use the environment and secrets" $NC "${GOOD_ON}jobs:
+  push:
+    environment: cachix
+    steps:
+      - run: echo \${{ secrets.CACHIX_AUTH_TOKEN }}"
+expect pass "nix-cache.yml spelling" workflows/nix-cache.yml "${GOOD_ON}jobs:
+  push:
+    environment: cachix"
+expect pass "nix-cache without workflow_dispatch" $NC $'on:\n  push:\n    branches: [main]\njobs:\n  p:\n    environment: cachix'
+expect pass "no Cachix use at all" workflows/ci.yml $'on: push
+jobs:
+  j:
+    runs-on: x
+    steps:
+      - run: make test'
+expect pass "setup-nix's own inputs" actions/setup-nix/action.yml "        authToken: \${{ inputs.cachix-auth-token }}"
+expect pass "a step named cachix" workflows/ci.yml $'on: push
+jobs:
+  j:
+    runs-on: x
+    steps:
+      - name: cachix
+        run: true'
+# job <environment yaml>: a workflow whose one job sets that environment value.
+job() { printf 'on: push\njobs:\n  j:\n    runs-on: x\n    environment: %s\n' "$1"; }
+expect pass "a job displayed as cachix" workflows/ci.yml $'on: push\njobs:\n  j:\n    name: cachix\n    runs-on: x'
+expect pass "another environment" workflows/docs.yml "$(job $'\n      name: github-pages\n      url: ${{ steps.d.outputs.page_url }}')"
+expect fail "another workflow names the environment" workflows/ci.yml "$(job cachix)"
+expect fail "quoted environment" workflows/ci.yml "$(job '"cachix"')"
+expect fail "single-quoted environment" workflows/ci.yml "$(job "'cachix'")"
+expect fail "environment as a map" workflows/ci.yml "$(job $'\n      name: cachix')"
+expect fail "environment with a trailing comment" workflows/ci.yml "$(job 'cachix # main only')"
+expect fail "map name with a trailing comment" workflows/ci.yml "$(job $'\n      name: cachix # x')"
+expect fail "environment in capitals" workflows/ci.yml "$(job Cachix)"
+expect fail "environment as a flow map" workflows/ci.yml "$(job '{name: CACHIX}')"
+expect fail "environment from an expression" workflows/ci.yml "$(job "\${{ 'cachix' }}")"
+expect fail "environment through an anchor" workflows/ci.yml $'x: &e cachix\non: push\njobs:\n  j:\n    runs-on: x\n    environment: *e'
+expect fail "workflow that doesn't parse" workflows/ci.yml $'jobs: [\n'
+expect fail "another workflow reads a Cachix secret" workflows/ci.yml "          token: \${{secrets.CACHIX_SIGNING_KEY}}"
+expect fail "a lower-case secret name" workflows/ci.yml "          token: \${{ secrets.cachix_auth_token }}"
+expect fail "a secret by index" workflows/ci.yml "          token: \${{ secrets['CACHIX_AUTH_TOKEN'] }}"
+expect fail "another workflow reads an environment-prefixed secret" workflows/ci.yml "          token: \${{ secrets.ENV_CACHIX_AUTH_TOKEN }}"
+expect fail "all secrets as JSON" workflows/ci.yml "          all: \${{ toJSON(secrets) }}"
+expect fail "a composite action reads one" actions/x/action.yml "        t: \${{ secrets.CACHIX_AUTH_TOKEN }}"
+expect fail "nix-cache with a pull_request trigger" $NC $'on:\n  push:\n    branches: [main]\n  pull_request:\njobs:\n  p:\n    environment: cachix'
+expect fail "nix-cache pushing from other branches" $NC $'on:\n  push:\n    branches: [main, develop]\njobs:\n  p:\n    environment: cachix'
+expect fail "nix-cache on workflow_run" $NC $'on:\n  workflow_run:\njobs:\n  p:\n    environment: cachix'
+expect fail "nix-cache with push but no branch filter" $NC $'on:\n  push:\njobs:\n  p:\n    environment: cachix'
+expect pass "a commented-out secret" workflows/ci.yml "          # token: \${{ secrets.CACHIX_AUTH_TOKEN }}"
+expect fail "a secret by index with spaces" workflows/ci.yml "          token: \${{ secrets [ 'CACHIX_AUTH_TOKEN' ] }}"
+expect fail "all secrets as JSON with spaces" workflows/ci.yml "          all: \${{ toJSON ( secrets ) }}"
+expect pass "an environment that only starts with cachix" workflows/ci.yml "$(job cachix-test)"
+expect fail "nix-cache with a spaced event key" $NC $'on:\n  push:\n    branches: [main]\n  pull_request_target :\njobs:\n  p:\n    environment: cachix'
+expect fail "nix-cache on a bare push" $NC $'on: push\njobs:\n  p:\n    environment: cachix'
+expect fail "nix-cache on a push list" $NC $'on: [push]\njobs:\n  p:\n    environment: cachix'
+expect fail "nix-cache pushing tags too" $NC $'on:\n  push:\n    branches: [main]\n    tags: [v*]\njobs:\n  p:\n    environment: cachix'
+expect pass "nix-cache branches as a block list" $NC $'on:\n  push:\n    branches:\n      - main # only\n  workflow_dispatch:\njobs:\n  p:\n    environment: cachix'
 unset RUN
 
 OTHER=fedcba9876543210fedcba9876543210fedcba98
