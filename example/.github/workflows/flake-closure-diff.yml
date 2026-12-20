@@ -9,6 +9,3 @@ permissions:
 jobs:
   closure-diff:
     uses: opendefensecloud/dev-kit/.github/workflows/flake-closure-diff.yml@<40-char-sha> # <tag>
-    secrets:
-      cachix-auth-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      cachix-signing-key: ${{ secrets.CACHIX_SIGNING_KEY }}
