@@ -94,7 +94,11 @@
       };
     in
       pkgs.mkShell {
-        inherit name env inputsFrom;
+        inherit name inputsFrom;
+
+        # Static Go binaries: with cgo, Linux binaries load glibc from a
+        # /nix/store path that a nixpkgs bump removes. See docs/DEV_SHELL.md.
+        env = { CGO_ENABLED = "0"; } // env;
 
         shellHook = gitHooks.shellHook + ''
           [[ -f .git/hooks/pre-commit.legacy ]] && rm -v .git/hooks/pre-commit.legacy
