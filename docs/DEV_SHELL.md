@@ -31,6 +31,21 @@ preCommitHooks = {
 };
 ```
 
+## Go builds without cgo
+
+The dev shell sets `CGO_ENABLED=0`. With cgo, Linux binaries load glibc from a
+`/nix/store` path that a nixpkgs bump removes, and fail with
+`cannot execute: required file not found`.
+
+Opt back in, for example for the race detector:
+
+```nix
+env.CGO_ENABLED = "1";
+```
+
+Tools in `bin/go` are only reinstalled when `tools.lock` changes; `make clean`
+reinstalls them.
+
 ## Customizing the dev shell
 
 Modify `flake.nix` to adjust the Go version, packages, and pre-commit hooks.
