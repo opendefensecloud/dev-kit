@@ -171,9 +171,9 @@ upsert_ruleset() {
   name=$(echo "$json" | "$JQ" -r .name)
   existing=$("$GH" api --paginate "repos/$REPO/rulesets?includes_parents=false&per_page=100" \
     -q ".[] | select(.name==\"$name\") | .id") || {
-    echo "error: looking up ruleset $name failed" >&2
-    return 1
-  }
+      echo "error: looking up ruleset $name failed" >&2
+      return 1
+    }
   # gh prints GitHub's reason for a rejection (the "errors" list) on stdout.
   if [ -n "$existing" ]; then
     out=$("$GH" api "repos/$REPO/rulesets/$existing" -X PUT --input <(echo "$json")) ||
@@ -260,9 +260,9 @@ echo "    allowed: main"
   --input <(echo '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}') > /dev/null
 policies=$("$GH" api --paginate "repos/$REPO/environments/cachix/deployment-branch-policies" \
   -q '.branch_policies[] | "\(.id) \(.type) \(.name)"') || {
-  echo "error: listing deployment branch policies for cachix failed" >&2
-  exit 1
-}
+    echo "error: listing deployment branch policies for cachix failed" >&2
+    exit 1
+  }
 has_main=false
 while read -r id type name; do
   [ -z "$id" ] && continue
