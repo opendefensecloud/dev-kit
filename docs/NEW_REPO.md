@@ -72,9 +72,7 @@ Only [`example/.github/workflows/nix-cache.yml`](../example/.github/workflows/ni
 writes to the cache: on push to `main` it builds the dev shell and pushes it. Copy it if other
 jobs use the dev shell. It takes `ENV_CACHIX_AUTH_TOKEN` and `ENV_CACHIX_SIGNING_KEY` from the `cachix`
 environment, which `make repo-settings` creates deployable from `main` only. An org admin adds
-the two secrets to that environment by hand. The `action-pins` check refuses the environment and
-the secrets in any other workflow, and any `nix-cache` trigger other than push to `main` and
-`workflow_dispatch`.
+the two secrets to that environment by hand.
 
 If using commitlint (recommended), copy [`example/.commitlintrc.yml`](../example/.commitlintrc.yml) to your project root and enable the hook in `flake.nix`:
 

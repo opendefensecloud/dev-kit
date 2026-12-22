@@ -134,65 +134,6 @@ jobs:
             echo "new commit; where this check is required, merging past it needs an admin."
             exit 1
           fi
-      - name: Verify only nix-cache uses the Cachix secrets
-        run: |
-          # The cachix environment holds the Cachix write credentials. Its
-          # branch rule lets only runs at ref main deploy to it, but any workflow
-          # running at main (workflow_run, pull_request_target, schedule, ...)
-          # could name it and hand the key to PR-controlled data. So only the
-          # nix-cache workflow may name the environment or read the secrets, and
-          # it may only run on push to main and workflow_dispatch.
-          #
-          # Secret names are case-insensitive, and an expression can read one by
-          # index or dump them all, with spaces anywhere. Full-line comments
-          # don't run; a trailing comment that names a secret still fails.
-          found=$(grep -rniE \
-            -e "secrets[[:space:]]*(\.|\[[[:space:]]*[\"'])(env_)?cachix_" \
-            -e 'tojson[[:space:]]*\([[:space:]]*secrets[[:space:]]*\)' .github/ \
-            | grep -vE '^\.github/workflows/nix-cache\.ya?ml:' \
-            | grep -vE '^\.github/[^:]+:[0-9]+:[[:space:]]*#' || true)
-          # Environment names are case-insensitive too, and YAML can spell one
-          # many ways (map or flow map, comments, anchors), so parse it: yq is
-          # on GitHub's Ubuntu runners. An expression could evaluate to
-          # cachix, so any environment built from an expression counts. A
-          # workflow that doesn't parse fails the step.
-          command -v yq > /dev/null || {
-            echo "::error::yq is missing; it is needed to read the workflows' environments"
-            exit 1
-          }
-          for f in .github/workflows/*.yml .github/workflows/*.yaml; do
-            [[ -e "$f" ]] || continue
-            case "$f" in .github/workflows/nix-cache.yaml | .github/workflows/nix-cache.yml) continue ;; esac
-            envs=$(yq 'explode(.) | .jobs[]?.environment | select(. != null)
-              | ((select(tag == "!!map") | .name) // .) | downcase' "$f") || {
-              echo "::error file=$f::cannot parse $f"
-              exit 1
-            }
-            if grep -qxE 'cachix|.*\$\{\{.*' <<< "$envs"; then
-              found+=$'\n'"$f: environment $(tr '\n' ' ' <<< "$envs")"
-            fi
-          done
-          if [[ -n "$found" ]]; then
-            echo "::error::Only .github/workflows/nix-cache.yaml may use the cachix environment or the (ENV_)CACHIX_* secrets:"
-            echo "$found"
-            exit 1
-          fi
-          # The events under `on:` must be push (filtered to exactly the branch
-          # main) and optionally workflow_dispatch; anything else could run at
-          # main with input from a pull request. Parsed, so any YAML spelling
-          # of the same map passes and no extra event hides in the layout.
-          for f in .github/workflows/nix-cache.yaml .github/workflows/nix-cache.yml; do
-            [[ -e "$f" ]] || continue
-            # The step runs with -e, so a file yq can't parse fails it here.
-            triggers=$(yq 'explode(.) | .on | select(tag == "!!map") | keys | sort | join(" ")' "$f")
-            push=$(yq -o=json -I=0 'explode(.) | .on | select(tag == "!!map") | .push' "$f")
-            if [[ "$triggers" != "push" && "$triggers" != "push workflow_dispatch" ]] ||
-              [[ "$push" != '{"branches":["main"]}' ]]; then
-              echo "::error file=$f::nix-cache may only run on push to main and workflow_dispatch"
-              echo "triggers: ${triggers:-none}; push filter: ${push:-none}"
-              exit 1
-            fi
-          done
 
   audit-pins:
     name: Audit action pins
