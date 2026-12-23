@@ -43,6 +43,8 @@ jobs:
         run: scripts/test-check-dev-kit-pins.sh
       - name: Test renovate-relock.sh
         run: scripts/test-renovate-relock.sh
+      - name: Test check-bot-commits.sh
+        run: scripts/test-check-bot-commits.sh
       - name: Test check-release-notes.sh
         run: .github/actions/check-release-notes/test-check-release-notes.sh
       - name: Test repo-settings.sh

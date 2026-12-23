@@ -69,6 +69,9 @@ The title becomes the merge commit subject (`repo-settings.sh` sets
 bump aligned. Merge commits are ignored, so a merge from the base branch cannot
 force the title to change.
 
+`Bot Commits` fails when a commit by the dev-kit bot, real or forged, does
+anything but update `flake.lock`.
+
 [`example/.github/workflows/osv-scanner.yml`](../example/.github/workflows/osv-scanner.yml):
 
 [`example/.github/workflows/issues-add-labels.yaml`](../example/.github/workflows/issues-add-labels.yaml):
@@ -87,8 +90,8 @@ is signed and starts CI; any other PR skips it. See
 A job from a reusable workflow reports as `<stub job> / <called job>`, so
 `REPO_STATUS_CHECKS` needs the new names after switching to a stub, e.g.
 `action-pins / Check action pins`,
-`action-pins / Audit action pins`, `conventional-commits / PR Title` and
-`conventional-commits / Commit Messages`. osv-scanner nests Google's reusable
+`action-pins / Audit action pins`, `conventional-commits / PR Title`,
+`conventional-commits / Commit Messages` and `conventional-commits / Bot Commits`. osv-scanner nests Google's reusable
 workflow one level deeper, so its scan reports as
 `osv-scanner / scan-pr / osv-scan`. Update the list and rerun `make repo-settings` in the same change, or the old
 names stay required and never report.
