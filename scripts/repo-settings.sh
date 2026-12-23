@@ -4,7 +4,7 @@ set -euo pipefail
 
 # Reconcile a repository's GitHub settings: labels, merge strategy, secret
 # scanning, branch protection ruleset, release tag rulesets, immutable releases
-# and the main-only cachix and release environments.
+# and the main-only cachix, release and relock environments.
 #
 # All configuration is passed through environment variables. Defaults are the
 # single source of truth in common.mk and are always passed by the make target;
@@ -312,7 +312,9 @@ main_only_environment() {
 
 # cachix: the Cachix write credentials; only nix-cache may use it.
 # release: the release App credentials; only release.yml's tag job may use it.
+# relock: the dev-kit bot's credentials; only renovate-dev-kit-lock may use it.
 main_only_environment cachix
 main_only_environment release
+main_only_environment relock
 
 echo "Done."

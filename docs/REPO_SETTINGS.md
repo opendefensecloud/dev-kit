@@ -13,6 +13,7 @@ It configures:
 - **Immutable releases** — enabled unless `REPO_IMMUTABLE_RELEASES` is `false`: once a release is published, its assets and its tag are frozen, while title and notes stay editable. It applies to releases published from then on. `repo-settings` never switches it off.
 - **Cachix environment** — creates the `cachix` environment, deployable only from `main` (no other branches, no tags), with no secrets. Extra deployment policies are removed on every run. Its two secrets are added by hand, and only in repositories with a `nix-cache` workflow, the one workflow allowed to use them (see [NEW_REPO.md](NEW_REPO.md)). The environment is created everywhere so it exists before a workflow names it: GitHub would otherwise create it on first use with no branch rule.
 - **Release environment** — creates the `release` environment in the same way. It holds the release App's secrets, added by hand where release tag creation is restricted; `release.yml` is the one workflow that names it.
+- **Relock environment** — creates the `relock` environment in the same way, for the key of the dev-kit bot, which relocks `flake.lock`. Its two secrets are added by hand, and only in repositories with a `renovate-dev-kit-lock` workflow, the one workflow allowed to use them (see [GITHUB_ACTIONS.md](GITHUB_ACTIONS.md#governance-workflows)).
 
 The repository settings are configurable via make variables (set them in your `Makefile` or pass them on the command line, e.g. `make repo-settings REPO_STATUS_CHECKS='["CI","lint"]' REPO_RULESET_BRANCHES='["release/*"]'`):
 

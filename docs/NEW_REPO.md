@@ -33,7 +33,7 @@ Run:
 make repo-settings
 ```
 
-This reconciles labels, merge strategy (merge commits only by default, configurable via the `REPO_ALLOW_*` variables, which also restrict the ruleset's allowed merge methods; at least one must be enabled; auto-merge disabled, delete branch on merge), last-push-approval requirements (`REPO_REQUIRE_LAST_PUSH_APPROVAL`), secret scanning, the `protect-main` branch ruleset, the release tag rulesets, and the main-only `cachix` and `release` environments. See `make help` for details.
+This reconciles labels, merge strategy (merge commits only by default, configurable via the `REPO_ALLOW_*` variables, which also restrict the ruleset's allowed merge methods; at least one must be enabled; auto-merge disabled, delete branch on merge), last-push-approval requirements (`REPO_REQUIRE_LAST_PUSH_APPROVAL`), secret scanning, the `protect-main` branch ruleset, the release tag rulesets, and the main-only `cachix`, `release` and `relock` environments. See `make help` for details.
 
 The branch protection ruleset is configurable via make variables, e.g.:
 
@@ -112,4 +112,5 @@ If Renovate is not enabled, check that the Renovate GitHub App is installed for 
 - [ ] Renovate onboarding PR has been merged
 - [ ] Organization secrets are whitelisted for the repo
 - [ ] If the repo has `nix-cache`: the `cachix` environment has both secrets
+- [ ] If the repo has `renovate-dev-kit-lock`: the `relock` environment has both secrets, and an Actions policy allows its trigger (see [GITHUB_ACTIONS.md](GITHUB_ACTIONS.md#governance-workflows))
 - [ ] Private runners are whitelisted (if applicable)

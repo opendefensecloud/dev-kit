@@ -85,3 +85,31 @@ jobs:
       - uses: wagoid/commitlint-github-action@b948419dd99f3fd78a6548d48f94e3df7f6bf3ed # v6.2.1
         with:
           configFile: .commitlintrc.yml
+
+  # Renovate and reviewers treat the dev-kit bot's commits as routine relocks,
+  # so one that changes anything but flake.lock must stand out. Runs on every
+  # PR: the bot's name can turn up on any branch.
+  bot-commits:
+    name: Bot Commits
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          path: repo
+          persist-credentials: false
+      # The script, from the dev-kit commit this workflow was called at.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: dev-kit
+          sparse-checkout: scripts/check-bot-commits.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Dev-kit bot commits only change flake.lock
+        working-directory: repo
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: ../dev-kit/scripts/check-bot-commits.sh "$BASE_SHA" "$HEAD_SHA"

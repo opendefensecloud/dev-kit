@@ -1,8 +1,11 @@
 # Relocks flake.lock on Renovate's dev-kit and Go version PRs. Needs the
-# DEV_KIT_BOT_APP_* org secrets. See docs/GITHUB_ACTIONS.md.
+# dev-kit bot's secrets in the `relock` environment and an Actions policy that
+# allows pull_request_target for this file. See docs/GITHUB_ACTIONS.md.
 name: Relock dev-kit
 on:
-  pull_request:
+  # Runs main's version of this file, so a pull request can't change it. Add no
+  # job here that runs code from the pull request.
+  pull_request_target:
     branches: ["main"]
     types: [opened, synchronize, reopened]
 permissions:
@@ -11,5 +14,5 @@ jobs:
   relock:
     uses: opendefensecloud/dev-kit/.github/workflows/renovate-dev-kit-lock.yml@<40-char-sha> # <tag>
     secrets:
-      DEV_KIT_BOT_APP_CLIENT_ID: ${{ secrets.DEV_KIT_BOT_APP_CLIENT_ID }}
-      DEV_KIT_BOT_APP_PRIVATE_KEY: ${{ secrets.DEV_KIT_BOT_APP_PRIVATE_KEY }}
+      ENV_DEV_KIT_BOT_APP_CLIENT_ID: ${{ secrets.ENV_DEV_KIT_BOT_APP_CLIENT_ID }}
+      ENV_DEV_KIT_BOT_APP_PRIVATE_KEY: ${{ secrets.ENV_DEV_KIT_BOT_APP_PRIVATE_KEY }}
