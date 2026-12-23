@@ -38,6 +38,13 @@ on:
         required: false
         type: string
         default: '[]'
+    secrets:
+      ENV_RELEASE_APP_CLIENT_ID:
+        description: 'Client ID of the release App, from the release environment. Unset: GITHUB_TOKEN creates the tag.'
+        required: false
+      ENV_RELEASE_APP_PRIVATE_KEY:
+        description: 'Private key of the release App, from the release environment.'
+        required: false
     outputs:
       version:
         description: 'The computed/released version.'
@@ -47,22 +54,22 @@ on:
         value: ${{ jobs.prepare.outputs.sha }}
       tag_created:
         description: 'Whether this run created the release tag. Gate the asset build and release-draft.yml on it.'
-        value: ${{ jobs.prepare.outputs.tag_created }}
+        value: ${{ jobs.tag.outputs.tag_created }}
 
 permissions:
   contents: read
 
 jobs:
   prepare:
-    name: Compute version, notes and tag
+    name: Compute version and notes
     runs-on: ubuntu-26.04
     permissions:
-      contents: write # create the tag ref
+      contents: write # GitHub lists draft releases only to tokens with push access
       checks: read # required_checks
     outputs:
       version: ${{ steps.version.outputs.version }}
       sha: ${{ steps.version.outputs.sha }}
-      tag_created: ${{ steps.tag.outputs.tag_created }}
+      attempt: ${{ github.run_attempt }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -575,16 +582,59 @@ jobs:
           # A re-run of this job uploads again into the same run.
           overwrite: true
 
+      - name: Dry run notice
+        if: ${{ inputs.dry_run }}
+        run: |
+          echo "Dry run: nothing tagged or drafted. Re-run with dry_run unchecked to release." >> "$GITHUB_STEP_SUMMARY"
+
+  # A job of its own, so the App key never shares a job with the tools that
+  # compute the version and notes.
+  tag:
+    name: Create release tag
+    needs: prepare
+    if: ${{ !inputs.dry_run && needs.prepare.outputs.version != '' }}
+    runs-on: ubuntu-26.04
+    # Deployable from main only (`make repo-settings`); holds the release App's
+    # secrets where a repository restricts release tag creation.
+    environment: release
+    permissions:
+      contents: write # create the tag ref with GITHUB_TOKEN, without the App
+    outputs:
+      tag_created: ${{ steps.tag.outputs.tag_created }}
+    env:
+      HAS_RELEASE_APP: ${{ secrets.ENV_RELEASE_APP_CLIENT_ID != '' }}
+    steps:
+      # A re-run of this job alone would tag with a version computed before a
+      # later release could have been tagged; prepare checks for one.
+      - name: Guard - version computed in this attempt
+        env:
+          PREPARED_IN: ${{ needs.prepare.outputs.attempt }}
+        run: |
+          if [ "$PREPARED_IN" != "$GITHUB_RUN_ATTEMPT" ]; then
+            echo "::error::Re-run all jobs, so the version is checked again against later release tags."
+            exit 1
+          fi
+
+      - name: Get a release App token
+        id: app
+        if: ${{ env.HAS_RELEASE_APP == 'true' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.ENV_RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.ENV_RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       # Tags the commit the notes were computed for. Release tags cannot be
       # moved or deleted where protect-release-tags is active, so a tag on the
       # wrong commit burns the version: release the next patch.
       - name: Create tag
         id: tag
-        if: ${{ !inputs.dry_run && steps.releasable.outputs.releasable != 'false' }}
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.version.outputs.version }}
-          SHA: ${{ steps.version.outputs.sha }}
+          # Where restrict-release-tag-creation is active, GitHub refuses a
+          # tag created with GITHUB_TOKEN.
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
 
@@ -602,8 +652,3 @@ jobs:
           fi
 
           echo "tag_created=true" >> "$GITHUB_OUTPUT"
-
-      - name: Dry run notice
-        if: ${{ inputs.dry_run }}
-        run: |
-          echo "Dry run: nothing tagged or drafted. Re-run with dry_run unchecked to release." >> "$GITHUB_STEP_SUMMARY"

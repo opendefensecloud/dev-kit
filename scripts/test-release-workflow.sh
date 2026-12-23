@@ -210,7 +210,7 @@ report pass "$(exec_step "$REPO" "$PENDING" DRY_RUN=false)" "a published release
 
 # --- release.yml: tag creation -----------------------------------------------
 
-TAG="$(step release.yml prepare "Create tag")"
+TAG="$(step release.yml tag "Create tag")"
 
 fresh
 report pass "$(exec_step "$REPO" "$TAG" VERSION=v1.2.0 SHA=$SHA)" "the tag is created"
@@ -233,6 +233,26 @@ report 0 "$(grep -c tag_created "$GITHUB_OUTPUT")" "and sets no tag_created"
 fresh
 echo plain > "$STATE/refs-fail"
 report fail "$(exec_step "$REPO" "$TAG" VERSION=v1.2.0 SHA=$SHA)" "a failed request without a tag fails"
+
+# The App token where the release App's secrets are set, GITHUB_TOKEN otherwise.
+report "\${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}" \
+  "$(yq '.jobs.tag.steps[] | select(.name == "Create tag") | .env.GH_TOKEN' "$WF/release.yml")" \
+  "the release App creates the tag where its secrets are set"
+report "\${{ env.HAS_RELEASE_APP == 'true' }}" "$(yq '.jobs.tag.steps[] | select(.name == "Get a release App token") | .if' "$WF/release.yml")" \
+  "and only there is an App token requested"
+report release "$(yq '.jobs.tag.environment' "$WF/release.yml")" "the tag job runs in the release environment"
+
+# A re-run of the tag job alone reuses a version computed before a later
+# release could have been tagged.
+ATTEMPT="$(step release.yml tag "Guard - version computed in this attempt")"
+report "\${{ github.run_attempt }}" "$(yq '.jobs.prepare.outputs.attempt' "$WF/release.yml")" "prepare hands over its attempt"
+report "\${{ needs.prepare.outputs.attempt }}" \
+  "$(yq '.jobs.tag.steps[] | select(.name == "Guard - version computed in this attempt") | .env.PREPARED_IN' "$WF/release.yml")" \
+  "and the tag job reads it"
+fresh
+report pass "$(exec_step "$REPO" "$ATTEMPT" PREPARED_IN=2 GITHUB_RUN_ATTEMPT=2)" "the tag job runs when prepare ran in the same attempt"
+report fail "$(exec_step "$REPO" "$ATTEMPT" PREPARED_IN=1 GITHUB_RUN_ATTEMPT=2)" "and fails when only the tag job was re-run"
+report 1 "$(grep -c "Re-run all jobs" "$STATE/log")" "and asks to re-run all jobs"
 
 # --- release.yml: nothing releasable -----------------------------------------
 
@@ -683,14 +703,17 @@ report 1 "$(grep -c 'protected by ruleset rs8' "$STATE/log")" "and is the one na
 # --- release.yml: what a dry run does ----------------------------------------
 
 stepif() { yq ".jobs.$2.steps[] | select(.name == \"$3\") | .if" "$WF/$1"; }
-for s in "Create tag" "Hand over release notes"; do
-  report 1 "$(stepif release.yml prepare "$s" | grep -c '!inputs.dry_run')" "a dry run skips '$s'"
-done
+report 1 "$(stepif release.yml prepare "Hand over release notes" | grep -c '!inputs.dry_run')" \
+  "a dry run hands no notes over"
+report "\${{ !inputs.dry_run && needs.prepare.outputs.version != '' }}" "$(yq '.jobs.tag.if' "$WF/release.yml")" \
+  "the tag job is skipped on a dry run and when nothing is releasable"
+report write "$(yq '.jobs.prepare.permissions.contents' "$WF/release.yml")" \
+  "prepare keeps the push access it needs to see draft releases"
 report 0 "$(grep -c 'gh release \(create\|edit\|upload\)' "$WF/release.yml")" \
   "release.yml creates no release"
-order=$(yq '.jobs.prepare.steps[].name' "$WF/release.yml" | grep -nE '^(Guard - required checks passed|Guard - release tags are protected|Hand over release notes|Create tag)$' | cut -d: -f2 | tr '\n' '|')
-report "Guard - required checks passed|Guard - release tags are protected|Hand over release notes|Create tag|" "$order" \
-  "checks and tag protection come before anything is handed over or tagged"
+order=$(yq '.jobs.prepare.steps[].name' "$WF/release.yml" | grep -nE '^(Guard - required checks passed|Guard - release tags are protected|Hand over release notes)$' | cut -d: -f2 | tr '\n' '|')
+report "Guard - required checks passed|Guard - release tags are protected|Hand over release notes|" "$order" \
+  "checks and tag protection come before anything is handed over"
 report true "$(yq '.jobs.prepare.steps[] | select(.name == "Hand over release notes") | .with.overwrite' "$WF/release.yml")" \
   "a re-run can hand the notes over again"
 

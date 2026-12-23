@@ -33,7 +33,7 @@ Run:
 make repo-settings
 ```
 
-This reconciles labels, merge strategy (merge commits only by default, configurable via the `REPO_ALLOW_*` variables, which also restrict the ruleset's allowed merge methods; at least one must be enabled; auto-merge disabled, delete branch on merge), last-push-approval requirements (`REPO_REQUIRE_LAST_PUSH_APPROVAL`), secret scanning, the `protect-main` branch ruleset, and the main-only `cachix` environment. See `make help` for details.
+This reconciles labels, merge strategy (merge commits only by default, configurable via the `REPO_ALLOW_*` variables, which also restrict the ruleset's allowed merge methods; at least one must be enabled; auto-merge disabled, delete branch on merge), last-push-approval requirements (`REPO_REQUIRE_LAST_PUSH_APPROVAL`), secret scanning, the `protect-main` branch ruleset, the release tag rulesets, and the main-only `cachix` and `release` environments. See `make help` for details.
 
 The branch protection ruleset is configurable via make variables, e.g.:
 
