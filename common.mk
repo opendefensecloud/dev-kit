@@ -208,8 +208,9 @@ DEV_KIT_CONFIGS ?= .editorconfig .golangci.yml treefmt.toml
 # the repo opted out of fetching it, since no rule then exists to make it.
 DEV_KIT_GOLANGCI_CONFIG := $(filter .golangci.yml,$(DEV_KIT_CONFIGS))
 
-# Records what was fetched, so a version bump only ever removes files this
-# mechanism created itself, never a hand-written override not yet committed.
+# Records the names of fetched files, so a version bump leaves untracked files
+# that were never fetched alone. Listed files are removed unless git tracks
+# them, including any local edits: commit a file to turn it into an override.
 DEV_KIT_CONFIGS_MARKER := .common.mk-configs
 
 # A repository overrides a file by committing its own copy, including under the
