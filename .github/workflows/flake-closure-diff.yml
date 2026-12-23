@@ -21,14 +21,6 @@ on:
           both sides are addressed as <path>#<attribute>.
         type: string
         default: devShells.x86_64-linux.default
-    # Deprecated and ignored: the closure diff only reads the cache.
-    # Kept so callers that still pass them don't fail at startup;
-    # removed in the next major release.
-    secrets:
-      cachix-auth-token:
-        required: false
-      cachix-signing-key:
-        required: false
 
 permissions:
   contents: read
