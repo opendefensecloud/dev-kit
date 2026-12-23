@@ -10,3 +10,5 @@ REPO_ADMIN_BYPASS := false
 REPO_REQUIRE_BRANCH_UP_TO_DATE := true
 REPO_REQUIRE_LAST_PUSH_APPROVAL := true
 REPO_STATUS_CHECKS := ["Check action pins", "Audit action pins", "lint", "shellcheck", "test-scripts", "test-setup-nix", "workflow-permissions"]
+# dev-kit release bot: the only actor allowed to create release tags.
+REPO_RELEASE_APP_ID := 6357856
