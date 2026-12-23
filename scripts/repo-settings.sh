@@ -58,6 +58,11 @@ if [[ ! "$REPO_RELEASE_APP_ID" =~ ^[0-9]*$ ]]; then
   exit 1
 fi
 
+if [ -n "$REPO_RELEASE_APP_ID" ] && [ "$REPO_RELEASE_TAGS_EFFECTIVE" = "[]" ]; then
+  echo "error: REPO_RELEASE_APP_ID is set, but REPO_RELEASE_TAGS is empty, so there are no tags to restrict" >&2
+  exit 1
+fi
+
 case "$REPO_IMMUTABLE_RELEASES" in
   true | false) ;;
   *)

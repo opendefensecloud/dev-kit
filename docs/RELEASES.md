@@ -38,7 +38,7 @@ By default, anyone with write access can create a release tag on any commit. Whe
 
 1. An organization owner installs the release App on the repository.
 2. A repository admin runs `make repo-settings`, which creates the `release` environment, and adds `ENV_RELEASE_APP_CLIENT_ID` and `ENV_RELEASE_APP_PRIVATE_KEY` to it.
-3. The caller passes both secrets to `release.yml`; see the [example caller](../example/.github/workflows/release.yml). From the next release on, the App creates the tag.
+3. The caller passes both secrets to `release.yml`; see the [example caller](../example/.github/workflows/release.yml). From the next release on, the App creates the tag. Unlike tags created with `GITHUB_TOKEN`, these start workflows triggered by tag pushes or `create`, before the draft is reviewed: check for those first.
 4. Set `REPO_RELEASE_APP_ID` to the App ID in the `Makefile` and run `make repo-settings` again. Then nobody else can create release tags.
 
 Any workflow on `main` can name the `release` environment, so review keeps the key to `release.yml`.

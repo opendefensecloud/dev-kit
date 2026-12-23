@@ -184,6 +184,11 @@ APP_ID=Iv23liABC run || rc=$?
 report 1 "$rc" "a client ID instead of the App ID fails the run"
 report 0 "$(grep -cE -- ' -X |^gh label ' "$STATE/calls")" "before anything is changed"
 
+rc=0
+APP_ID=4711 TAGS='[]' run || rc=$?
+report 1 "$rc" "REPO_RELEASE_APP_ID without release tags fails the run"
+report 0 "$(grep -cE -- ' -X |^gh label ' "$STATE/calls")" "before anything is changed"
+
 # --- immutable releases ---------------------------------------------------------
 enabled() { [ -e "$STATE/immutable-releases-enabled" ] && echo yes || echo no; }
 
