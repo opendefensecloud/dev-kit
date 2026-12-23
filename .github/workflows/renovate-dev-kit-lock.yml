@@ -13,6 +13,9 @@ name: renovate-dev-kit-lock
 # flake: `relock` evaluates it without the key, `commit` has the key, checks
 # nothing out and writes only flake.lock.
 #
+# The key is in the `relock` environment, which only `main` can use. The stub
+# therefore triggers on pull_request_target, which runs main's version of it.
+#
 # Commits through the GitHub App's installation token, via the API: GitHub
 # signs the commit (required_signatures), and unlike GITHUB_TOKEN it starts CI
 # on the new head. renovate-config lists the app's bot in gitIgnoredAuthors, so
@@ -38,10 +41,12 @@ on:
         type: string
         default: renovate[bot]
     secrets:
-      DEV_KIT_BOT_APP_CLIENT_ID:
-        required: true
-      DEV_KIT_BOT_APP_PRIVATE_KEY:
-        required: true
+      ENV_DEV_KIT_BOT_APP_CLIENT_ID:
+        description: Client ID of the dev-kit bot App, from the relock environment.
+        required: false
+      ENV_DEV_KIT_BOT_APP_PRIVATE_KEY:
+        description: Private key of the dev-kit bot App, from the relock environment.
+        required: false
 
 permissions:
   contents: read
@@ -50,13 +55,16 @@ jobs:
   relock:
     name: Relock dev-kit
     # Only Renovate's own branches in this repo: fork PRs get no secrets, and a
-    # same-named branch from someone else doesn't get a bot commit.
+    # same-named branch from someone else doesn't get a bot commit. The sender is
+    # whoever pushed: a relock on top of a person's commit would make the bot the
+    # last pusher, and that person could then approve their own change.
     if: >-
       (github.event.pull_request.head.ref == inputs.branch ||
        github.event.pull_request.head.ref == inputs.major-branch ||
        github.event.pull_request.head.ref == inputs.go-branch) &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login == inputs.renovate-actor
+      github.event.pull_request.user.login == inputs.renovate-actor &&
+      github.event.sender.login == inputs.renovate-actor
     runs-on: ubuntu-26.04
     outputs:
       changed: ${{ steps.relock.outputs.changed }}
@@ -100,13 +108,15 @@ jobs:
     needs: relock
     if: needs.relock.outputs.changed == 'true'
     runs-on: ubuntu-26.04
+    # Deployable from main only (`make repo-settings`); holds the bot's key.
+    environment: relock
     permissions: {}
     steps:
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         id: app
         with:
-          client-id: ${{ secrets.DEV_KIT_BOT_APP_CLIENT_ID }}
-          private-key: ${{ secrets.DEV_KIT_BOT_APP_PRIVATE_KEY }}
+          client-id: ${{ secrets.ENV_DEV_KIT_BOT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.ENV_DEV_KIT_BOT_APP_PRIVATE_KEY }}
           permission-contents: write
       - name: Commit flake.lock
         env:

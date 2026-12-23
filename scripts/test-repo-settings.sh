@@ -225,7 +225,7 @@ report 1 "$rc" "a REPO_IMMUTABLE_RELEASES other than true or false fails the run
 report 0 "$(grep -cE -- ' -X |^gh label ' "$STATE/calls")" "before anything is changed"
 
 # --- main-only environments -----------------------------------------------------
-for e in cachix release; do
+for e in cachix release relock; do
   policies() { cat "$STATE/policy-added-$e" 2> /dev/null || echo missing; }
 
   run

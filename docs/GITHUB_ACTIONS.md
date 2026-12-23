@@ -38,7 +38,7 @@ them together with `DEV_KIT_VERSION`.
 | `osv-scanner.yml`           | `pull_request`, `push` to main, weekly                 | optional `scan-args` input      |
 | `issues-add-labels.yaml`    | `issues` (opened, reopened)                            |                                 |
 | `issues-add-to-project.yml` | `issues`, `pull_request` (opened)                      | `ADD_TO_PROJECT_PAT` secret     |
-| `renovate-dev-kit-lock.yml` | `pull_request` (opened, synchronize, reopened)         | `DEV_KIT_BOT_APP_*` org secrets |
+| `renovate-dev-kit-lock.yml` | `pull_request_target` (opened, synchronize, reopened)  | `relock` environment, see below |
 
 No stub triggers on `merge_group`, as no repo uses a merge queue. A repo that
 turns one on must add the trigger to every stub whose check it requires, and
@@ -84,8 +84,36 @@ to the Renovate PRs that change `flake.nix` but can't update the lock:
 bumped tag) and `renovate/go-version` (`nix flake update go-overlay`, so the
 new `goVersion` exists in the shell; if go-overlay does not carry it yet, the
 job fails and can be re-run later). It commits as the org's dev-kit GitHub App, so the commit
-is signed and starts CI; any other PR skips it. See
+is signed and starts CI. Any other PR skips it, and so does a push by anyone but Renovate. See
 [`example/.github/workflows/renovate-dev-kit-lock.yml`](../example/.github/workflows/renovate-dev-kit-lock.yml).
+
+The App's key is in the `relock` environment, which only `main` can use, so
+write access to a repository is not enough to act as the bot. To set it up:
+
+1. An organization owner installs the dev-kit bot App on the repository.
+2. A repository admin runs `make repo-settings`, which creates the environment,
+   and adds `ENV_DEV_KIT_BOT_APP_CLIENT_ID` and `ENV_DEV_KIT_BOT_APP_PRIVATE_KEY`
+   to it. Never store them as repository or organization secrets: any branch can
+   read those.
+3. GitHub blocks `pull_request_target` in public repositories by default. The
+   admin adds an Actions policy (Settings > Actions > Policies) that allows it
+   for `.github/workflows/renovate-dev-kit-lock.yml` only, and checks that it
+   stays blocked for every other workflow.
+4. Copy the stub. It takes effect once it is on `main`.
+
+Any workflow on `main` can name the `relock` environment, so review keeps the
+key to this one.
+
+To upgrade from v6 or older:
+
+1. Do steps 2 and 3 above first. `make repo-settings` runs the script of the
+   pinned release, so pass the new one: `make repo-settings DEV_KIT_VERSION=<tag>`.
+   Add the secrets only once the environment shows `main` as its one branch.
+2. Replace the stub in the pull request that bumps dev-kit. That pull request is
+   not relocked: run `nix flake update dev-kit` and commit the lock by hand.
+3. Once every repository has the new stub, delete the `DEV_KIT_BOT_APP_*`
+   organization secrets, generate a new key for the App, store it in the `relock`
+   environments and revoke the old one. Until then any branch can still read it.
 
 A job from a reusable workflow reports as `<stub job> / <called job>`, so
 `REPO_STATUS_CHECKS` needs the new names after switching to a stub, e.g.
